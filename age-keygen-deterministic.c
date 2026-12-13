@@ -44,7 +44,7 @@ void derive_key(uint8_t *master, uint64_t index, uint8_t *out) {
 
 }
 
-void print_bech32(uint8_t *data32) {
+void print_bech32(uint8_t *data32, int post_quantum) {
     uint8_t data5[52];
     size_t data5_len = sizeof(data5);
     char output[200];
@@ -52,7 +52,7 @@ void print_bech32(uint8_t *data32) {
     bech32_convert_bits(data5, &data5_len, 5,
                         data32, OUT_LEN, 8, 1);
 
-    bech32_encode(output, "age-secret-key-", data5, data5_len);
+    bech32_encode(output, post_quantum ? "age-secret-key-pq-" : "age-secret-key-", data5, data5_len);
 
     for (char *p = output; *p; ++p) {
         *p = toupper(*p);
@@ -115,6 +115,7 @@ void print_usage(const char *bin_name) {
         "USAGE:\n"
         "    %s [OPTIONS]\n\n"
         "OPTIONS:\n"
+        "    -pq, --post-quantum            make post-quantum key\n"
         "    -c, --count <COUNT>            number of keys to generate [default: 1]\n"
         "    -o, --offset <OFFSET>          starting index of the keys [default: 0]\n"
         "    -s, --stdin                    read passphrase from stdin\n"
@@ -128,6 +129,7 @@ void print_usage(const char *bin_name) {
 int main(int argc, char **argv) {
     uint64_t count = 1, offset = 0;
     int double_check = 0;
+    int post_quantum = 0;
     const char *pass = NULL;
     char p1[MAX_PASS_LEN], p2[MAX_PASS_LEN];
 
@@ -157,6 +159,8 @@ int main(int argc, char **argv) {
             pass = p1;
         } else if (!strcmp(argv[i], "-d") || !strcmp(argv[i], "--doublecheck-passphrase")) {
             double_check = 1;
+        } else if (!strcmp(argv[i], "-pq") || !strcmp(argv[i], "--post-quantum")) {
+            post_quantum = 1;
         } else {
             fprintf(stderr, "error: Found argument '%s' which wasn't expected, or isn't valid in this context\n", argv[i]);
             return 1;
@@ -181,16 +185,20 @@ int main(int argc, char **argv) {
     }
 
     uint8_t master[MASTER_LEN];
+    uint8_t key[OUT_LEN];
+
     derive_master(pass, master);
 
     for (uint64_t i = offset; i < offset + count; i++) {
-        uint8_t key[OUT_LEN];
         derive_key(master, i, key);
         printf("# secret key %llu below\n", (unsigned long long)i);
-        print_bech32(key);
+        print_bech32(key, post_quantum);
     }
 
     memset(p1, 0, sizeof(p1));
     memset(p2, 0, sizeof(p2));
+    memset(key, 0, OUT_LEN);
+    memset(master, 0, MASTER_LEN);
+
     return 0;
 }
